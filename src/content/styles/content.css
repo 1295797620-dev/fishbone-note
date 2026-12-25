@@ -4,50 +4,113 @@
 
 :host {
   all: initial;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #0f172a;
+  font-family: "Consolas", "Courier New", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", monospace, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #231942;
   color-scheme: light;
 }
 
 #fishbone-root {
   font-family: inherit;
-  color: #0f172a;
-  -webkit-font-smoothing: antialiased;
+  color: #231942;
+  image-rendering: pixelated;
 }
 
-/* Custom slim scrollbar inside Shadow DOM */
+/* Force entire fishbone subtree to pass mouse events through while Ctrl/selecting text */
+.fb-ghost-mode,
+.fb-ghost-mode * {
+  pointer-events: none !important;
+}
+
+/* Pixel Anime UI primitives */
+.px-card {
+  border: 2px solid #231942;
+  box-shadow: 3px 3px 0 #231942;
+}
+
+.px-card-sm {
+  border: 2px solid #231942;
+  box-shadow: 2px 2px 0 #231942;
+}
+
+.px-btn {
+  border: 2px solid #231942;
+  box-shadow: 2px 2px 0 #231942;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 120ms ease;
+}
+
+.px-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #231942;
+}
+
+.px-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 #231942;
+}
+
+/* Pixel Spine checkered texture */
+.px-spine-bar {
+  background: repeating-linear-gradient(
+    90deg,
+    #38bdf8 0px,
+    #38bdf8 6px,
+    #7dd3fc 6px,
+    #7dd3fc 10px
+  );
+  border-top: 2px solid #231942;
+  border-bottom: 2px solid #231942;
+  box-shadow: 0 2px 0 rgba(35, 25, 66, 0.35);
+}
+
+/* Pixel scrollbar inside Shadow DOM */
 .fb-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 .fb-scroll::-webkit-scrollbar-track {
-  background: transparent;
+  background: #f1f5f9;
 }
 
 .fb-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.55);
-  border-radius: 9999px;
+  background: #231942;
 }
 
 .fb-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.8);
+  background: #fb7185;
 }
 
-@keyframes fbToastIn {
-  from {
+@keyframes fbPixelPop {
+  0% {
     opacity: 0;
-    transform: translateY(6px) scale(0.96);
+    transform: translateY(6px) scale(0.92);
   }
-  to {
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 }
 
 .fb-toast-animate {
-  animation: fbToastIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fbPixelPop 180ms steps(4) forwards;
+}
+
+@keyframes fbFloatPixel {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.fb-pixel-bob {
+  animation: fbFloatPixel 2.2s steps(2) infinite;
 }

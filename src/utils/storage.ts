@@ -1,7 +1,13 @@
-import type { FishboneSessionData, FishboneStage, UiPreferences } from '../types/fishbone';
+import type {
+  AiConfig,
+  FishboneSessionData,
+  FishboneStage,
+  UiPreferences,
+} from '../types/fishbone';
 
 const SESSION_PREFIX = 'fishbone_session::';
 const UI_PREFS_KEY = 'fishbone_ui_prefs';
+export const AI_CONFIG_KEY = 'fishbone_ai_config';
 
 export const DEFAULT_STAGE_TITLES = ['需求定义', '方案设计', '落地执行'];
 
@@ -106,16 +112,16 @@ export async function saveSessionData(data: FishboneSessionData): Promise<void> 
 
 export function getDefaultUiPreferences(): UiPreferences {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const panelWidth = Math.min(780, Math.max(360, vw - 48));
+  const compactWidth = Math.min(540, Math.max(320, vw - 36));
   return {
     collapsed: false,
     panelPos: {
-      x: Math.max(16, vw - panelWidth - 24),
-      y: 18,
+      x: Math.max(16, vw - compactWidth - 20),
+      y: 12,
     },
     ballPos: {
-      x: Math.max(16, vw - 76),
-      y: 96,
+      x: Math.max(16, vw - 70),
+      y: 72,
     },
   };
 }
@@ -146,4 +152,44 @@ export async function resetUiPreferences(): Promise<UiPreferences> {
   const defaults = getDefaultUiPreferences();
   await saveUiPreferences(defaults);
   return defaults;
+}
+
+export function getDefaultAiConfig(): AiConfig {
+  return {
+    provider: 'openai',
+    apiBaseUrl: 'https://api.openai.com/v1',
+    apiKey: '',
+    modelName: 'gpt-4o-mini',
+    autoExtractStages: false,
+  };
+}
+
+export async function loadAiConfig(): Promise<AiConfig> {
+  const defaults = getDefaultAiConfig();
+  const stored = await storageGet<Partial<AiConfig>>(AI_CONFIG_KEY);
+  if (!stored) return defaults;
+
+  return {
+    provider: stored.provider === 'gemini' ? 'gemini' : 'openai',
+    apiBaseUrl:
+      typeof stored.apiBaseUrl === 'string' && stored.apiBaseUrl.trim()
+        ? stored.apiBaseUrl.trim()
+        : defaults.apiBaseUrl,
+    apiKey: typeof stored.apiKey === 'string' ? stored.apiKey.trim() : '',
+    modelName:
+      typeof stored.modelName === 'string' && stored.modelName.trim()
+        ? stored.modelName.trim()
+        : defaults.modelName,
+    autoExtractStages: Boolean(stored.autoExtractStages),
+  };
+}
+
+export async function saveAiConfig(config: AiConfig): Promise<void> {
+  await storageSet<AiConfig>(AI_CONFIG_KEY, {
+    provider: config.provider === 'gemini' ? 'gemini' : 'openai',
+    apiBaseUrl: config.apiBaseUrl.trim(),
+    apiKey: config.apiKey.trim(),
+    modelName: config.modelName.trim(),
+    autoExtractStages: Boolean(config.autoExtractStages),
+  });
 }

@@ -1,64 +1,45 @@
-# Fishbone Note
+# Fishbone Note (v0.2.0)
 
-一款面向 **ChatGPT**（`chatgpt.com`）与 **Gemini**（`gemini.google.com`）的 Chrome 浏览器扩展插件（Manifest V3）。在进行复杂项目讨论或科研构思时，帮助你通过悬浮**鱼骨图**实时划词捕获灵感、整理阶段脉络，并一键生成结构化总结 Prompt。
+一款面向 **ChatGPT**（`chatgpt.com`）与 **Gemini**（`gemini.google.com`）的 **像素动漫风** Chrome 浏览器扩展插件（Manifest V3）。采用极简无窗口悬浮鱼骨图形态，支持一聊一图隔离、`Ctrl + 划词` 半透明穿透捕获、AI 自动识别项目阶段以及一键导出精美 Word (`.docx`) 总结报告。
 
 ---
 
-## Phase 1 MVP 核心功能
+## 核心功能（Phase 1 + Phase 2）
 
-1. **Shadow DOM 悬浮鱼骨图面板**
-   - 全部悬浮 UI 挂载于独立 `Shadow DOM` 中，与宿主网页样式彻底隔离，不受深色/浅色主题干扰。
-   - 支持自由拖拽移动、视口边界自动限制、一键折叠为悬浮球（显示当前捕获数量徽标）及再次展开。
-   - 默认提供 3 个阶段节点：**需求定义**、**方案设计**、**落地执行**；支持新增阶段、双击/按钮重命名、删除阶段，以及点击切换当前“激活阶段”。
-2. **Shift + 划词实时捕获**
-   - 在 ChatGPT 或 Gemini 对话页面中，**按住 `Shift` 键并用鼠标选中任意非空文本**，松开鼠标即自动添加为当前激活阶段下的一条“鱼刺”。
-   - 鼠标附近弹出轻量 Toast 提示（如 `已添加到：方案设计`）。
-   - 支持点击展开长文本、删除单条鱼刺，以及**拖拽或通过快捷按钮**将鱼刺移动到其他阶段。
-3. **按会话 URL 隔离持久化**
-   - 基于 `chrome.storage.local` 持久化数据，自动识别 ChatGPT（`/c/<id>`）和 Gemini（`/app/<id>`）的 SPA 路由切换并按会话隔离存储。
-4. **一键导出给 AI 总结**
-   - 点击面板顶部或鱼头处的 **「导出给 AI 总结」**，自动将鱼骨图组装为结构化 Markdown 总结指令。
-   - 自动复制到剪贴板，并尝试直接填入当前对话的聊天输入框，提示确认发送。
+1. **无窗口像素动漫风鱼骨图**
+   - 全部悬浮 UI 挂载于独立 `Shadow DOM` 中，与宿主网页样式彻底隔离；空白区域点击穿透，最大限度减少对聊天窗口的遮挡。
+   - 拖拽像素鱼头、鱼尾或鱼骨主干即可自由移动；鱼骨头右侧集成紧凑 2×2 像素微按钮：**AI 识别阶段**、**折叠鱼骨图**、**导出 Word**、**API 设置**；鱼尾左侧提供微型 `+` 新增阶段与清空按钮。
+2. **Ctrl + 划词捕获（半透明穿透不挡词）**
+   - 在对话页面按住 **`Ctrl`** 键并鼠标划词，鱼骨图自动变为 **半透明且鼠标穿透**，不妨碍选中下方文字；松开鼠标即添加到当前激活阶段并弹出像素 RPG Toast 提示。
+   - 支持点击展开长文本、按阶段收起/展开鱼刺、删除及拖拽/快捷菜单跨阶段移动。
+3. **一聊一图（SPA 会话级数据隔离）**
+   - 自动监听 ChatGPT（`/c/<chatId>`）与 Gemini（`/app/<chatId>`）SPA 路由切换，按 `chatId` 在 `chrome.storage.local` 独立存取。
+   - 打开新对话渲染全新空白临时鱼骨图，发出首条消息分配正式 `chatId` 后自动将临时态鱼骨图迁移绑定到该会话。
+4. **DOM 聊天读取 & AI 自动识别阶段（Background Service Worker 转发）**
+   - 通过 `domAdapter.ts` 按顺序提取当前对话 `User` / `Assistant` 文本。
+   - 点击鱼头旁齿轮图标配置 **OpenAI 兼容接口** 或 **Google Gemini 原生 API**（Base URL / API Key / Model Name），所有请求通过 MV3 `background` Service Worker 转发，规避 CORS。
+   - 点击魔法棒按钮（或可选开启「对话更新后自动防抖识别」）让 AI 自动梳理关键项目阶段，并 **100% 保留和智能归类用户原有 Ctrl 划词**。
+5. **一键导出结构化 Word (`.docx`) 总结报告**
+   - 点击鱼头或文档按钮，将当前聊天记录 + 鱼骨阶段 + 全部用户划词发给 AI 生成结构化报告 JSON，前端通过 `docx` 库直接构建并下载 `项目总结_YYYY-MM-DD.docx`（含 H1/H2 标题、阶段核心结论汇总表、高亮引用块展示用户划词原句、行动计划表）。
 
 ---
 
 ## 本地开发与构建
-
-### 环境要求
-- Node.js 18+ / npm 9+
-- Google Chrome（或任意基于 Chromium 的浏览器）
-
-### 安装依赖与构建
 
 ```bash
 npm install
 npm run build
 ```
 
-构建成功后，会在项目根目录生成可直接加载的 `dist/` 目录。
-
-如需开发模式（支持 CRXJS 热更新）：
-
-```bash
-npm run dev
-```
+> Windows PowerShell 如遇 `.ps1` 执行策略限制，请改用 `npm.cmd install` 与 `npm.cmd run build`。
 
 ---
 
-## 在 Chrome 开发者模式下加载 `dist` 测试
+## 在 Chrome 开发者模式下加载与重载注意点
 
-1. 确认已执行 `npm run build`，项目目录下存在 `dist/` 文件夹（内含 `manifest.json`）。
-2. 打开 Chrome 浏览器，在地址栏输入并访问：
-   ```text
-   chrome://extensions/
-   ```
-3. 打开页面右上角的 **「开发者模式」（Developer mode）** 开关。
-4. 点击左上角的 **「加载已解压的扩展程序」（Load unpacked）**。
-5. 选择本项目的 `dist` 目录（例如：`C:\Users\12957\.gemini\antigravity\scratch\fishbone-note\dist`）。
-6. 加载完成后，打开或刷新 [https://chatgpt.com](https://chatgpt.com) 或 [https://gemini.google.com](https://gemini.google.com)：
-   - 页面右上角会自动出现 **Fishbone Note** 悬浮鱼骨图面板。
-   - 点击某个阶段将其设为激活态，在对话内容中**按住 `Shift` 键划词选中文字**，即可看到提示并新增鱼刺。
-   - 拖拽鱼刺到其他阶段卡片，或点击「导出给 AI 总结」一键填充并复制总结 Prompt。
-   - 点击浏览器工具栏上的 Fishbone Note 图标，可随时重置悬浮面板位置并展开视图。
-
-> **提示**：每次修改源码重新执行 `npm run build` 后，请在 `chrome://extensions/` 中点击 **Fishbone Note** 卡片上的刷新图标，然后刷新 ChatGPT / Gemini 页面即可生效。
+1. 打开 `chrome://extensions/`，开启右上角 **「开发者模式」**。
+2. 首次加载点击 **「加载已解压的扩展程序」**，选择 `dist/` 目录。
+3. **从 Phase 1 升级到 Phase 2 时（重要）**：
+   - 由于 `manifest.json` 新增了 `background` Service Worker 和 `host_permissions`，请务必在 `chrome://extensions/` 点击 **Fishbone Note** 卡片上的 **刷新图标**（若提示权限更新请点击确认）。
+   - 重新加载插件后，**必须手动刷新已打开的 ChatGPT / Gemini 标签页**，否则旧页面上的 Content Script 会提示 `扩展刚重新加载，请刷新当前聊天页面后再试`。
+   - 可在 `chrome://extensions/` 的插件卡片中点击 **「检查视图：Service Worker」** 查看后台 AI 请求日志，便于调试自定义 API 接口。

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { Position } from '../types/fishbone';
 
 interface UseDraggableOptions {
   position: Position;
   elementWidth: number;
   elementHeight: number;
+  containerRef?: RefObject<HTMLElement | null>;
   margin?: number;
   onPositionChange: (pos: Position) => void;
   onDragEnd?: (pos: Position) => void;
@@ -31,7 +32,8 @@ export function useDraggable({
   position,
   elementWidth,
   elementHeight,
-  margin = 12,
+  containerRef,
+  margin = 10,
   onPositionChange,
   onDragEnd,
 }: UseDraggableOptions) {
@@ -50,8 +52,18 @@ export function useDraggable({
   const callbacksRef = useRef({ onPositionChange, onDragEnd });
   callbacksRef.current = { onPositionChange, onDragEnd };
 
-  const sizeRef = useRef({ elementWidth, elementHeight, margin });
-  sizeRef.current = { elementWidth, elementHeight, margin };
+  const sizeRef = useRef({ elementWidth, elementHeight, margin, containerRef });
+  sizeRef.current = { elementWidth, elementHeight, margin, containerRef };
+
+  const getCurrentSize = () => {
+    const { elementWidth: fallbackW, elementHeight: fallbackH, containerRef: ref } =
+      sizeRef.current;
+    const rect = ref?.current?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return { width: rect.width, height: rect.height };
+    }
+    return { width: fallbackW, height: fallbackH };
+  };
 
   const handlePointerDown = useCallback(
     (event: ReactPointerEvent) => {
@@ -91,12 +103,12 @@ export function useDraggable({
         wasDraggedRef.current = true;
       }
 
-      const { elementWidth: w, elementHeight: h, margin: m } = sizeRef.current;
+      const { width, height } = getCurrentSize();
       const clamped = clampPosition(
         { x: state.startPosX + dx, y: state.startPosY + dy },
-        w,
-        h,
-        m,
+        width,
+        height,
+        sizeRef.current.margin,
       );
       state.latestPos = clamped;
       callbacksRef.current.onPositionChange(clamped);
@@ -124,8 +136,8 @@ export function useDraggable({
 
   useEffect(() => {
     const handleResize = () => {
-      const { elementWidth: w, elementHeight: h, margin: m } = sizeRef.current;
-      const clamped = clampPosition(position, w, h, m);
+      const { width, height } = getCurrentSize();
+      const clamped = clampPosition(position, width, height, sizeRef.current.margin);
       if (clamped.x !== position.x || clamped.y !== position.y) {
         callbacksRef.current.onPositionChange(clamped);
       }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Fishbone Note",
-  "version": "0.1.0",
-  "description": "在 ChatGPT 与 Gemini 对话中通过悬浮鱼骨图实时划词捕获灵感，并一键生成结构化 AI 总结指令。",
+  "version": "0.2.0",
+  "description": "在 ChatGPT 与 Gemini 对话中通过像素动漫风悬浮鱼骨图实时 Ctrl 划词捕获灵感、AI 自动识别项目阶段并一键导出 Word 总结报告。",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -21,6 +21,15 @@
   "permissions": [
     "storage"
   ],
+  "host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "src/background/index.ts",
+    "type": "module"
+  },
   "content_scripts": [
     {
       "matches": [

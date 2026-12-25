@@ -76,6 +76,10 @@ export function getSessionDisplayLabel(sessionKey: string): string {
   return '当前会话';
 }
 
+/**
+ * Reliable SPA URL observer inside MV3 Isolated World:
+ * Combines popstate/hashchange, click-triggered microtask checks, and a lightweight 350ms poll.
+ */
 export function subscribeUrlChange(onChange: (nextUrl: string) => void): () => void {
   let lastUrl = window.location.href;
 
@@ -87,13 +91,20 @@ export function subscribeUrlChange(onChange: (nextUrl: string) => void): () => v
     }
   };
 
+  const handleNavClick = () => {
+    window.setTimeout(checkUrl, 50);
+    window.setTimeout(checkUrl, 250);
+  };
+
   window.addEventListener('popstate', checkUrl);
   window.addEventListener('hashchange', checkUrl);
-  const timerId = window.setInterval(checkUrl, 500);
+  document.addEventListener('click', handleNavClick, true);
+  const timerId = window.setInterval(checkUrl, 350);
 
   return () => {
     window.removeEventListener('popstate', checkUrl);
     window.removeEventListener('hashchange', checkUrl);
+    document.removeEventListener('click', handleNavClick, true);
     window.clearInterval(timerId);
   };
 }

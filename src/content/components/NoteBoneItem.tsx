@@ -42,12 +42,13 @@ export const NoteBoneItem: React.FC<NoteBoneItemProps> = ({
   return (
     <div
       draggable
+      data-no-drag="true"
       onDragStart={handleDragStart}
       onDragEnd={onDragEndItem}
-      className="group relative flex items-start gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2 py-1.5 text-xs text-slate-700 shadow-sm transition hover:border-teal-400 hover:shadow"
+      className="group relative flex items-start gap-1 border-2 border-[#231942] bg-[#fffdf5] px-1.5 py-1 text-[11px] text-[#231942] shadow-[2px_2px_0_#231942] transition-colors hover:bg-[#e0f2fe]"
     >
-      {/* Left mini bone tick */}
-      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal-500/80" />
+      {/* Pixel bone diamond bullet */}
+      <span className="mt-1 h-1.5 w-1.5 shrink-0 bg-[#fb7185]" />
 
       <div
         className="min-w-0 flex-1 cursor-pointer"
@@ -58,21 +59,21 @@ export const NoteBoneItem: React.FC<NoteBoneItemProps> = ({
         }}
       >
         <p
-          className={`break-words leading-relaxed text-slate-700 ${
-            expanded ? 'whitespace-pre-wrap' : 'line-clamp-2'
+          className={`break-words leading-snug text-[#231942] ${
+            expanded ? 'whitespace-pre-wrap' : 'line-clamp-1'
           }`}
         >
           {item.text}
         </p>
       </div>
 
-      {/* Hover Action Controls */}
-      <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition group-hover:opacity-100">
+      {/* Compact Hover Controls */}
+      <div className="hidden shrink-0 items-center gap-0.5 bg-inherit pl-0.5 group-hover:flex">
         <span
           title="拖拽到其他阶段"
-          className="cursor-grab rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
+          className="cursor-grab text-[#475569] hover:text-[#231942] active:cursor-grabbing"
         >
-          <GripVertical className="h-3.5 w-3.5" />
+          <GripVertical className="h-3 w-3" />
         </span>
 
         {otherStages.length > 0 && (
@@ -83,9 +84,9 @@ export const NoteBoneItem: React.FC<NoteBoneItemProps> = ({
               e.stopPropagation();
               setShowMoveMenu((prev) => !prev);
             }}
-            className="rounded p-0.5 text-slate-400 hover:bg-teal-50 hover:text-teal-700"
+            className="text-[#0284c7] hover:text-[#231942]"
           >
-            <ArrowRightLeft className="h-3.5 w-3.5" />
+            <ArrowRightLeft className="h-3 w-3" />
           </button>
         )}
 
@@ -96,20 +97,20 @@ export const NoteBoneItem: React.FC<NoteBoneItemProps> = ({
             e.stopPropagation();
             onDelete(stageId, item.id);
           }}
-          className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          className="text-[#e11d48] hover:text-[#9f1239]"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3 w-3" />
         </button>
       </div>
 
-      {/* Quick Move Popover */}
+      {/* Pixel Quick Move Popover */}
       {showMoveMenu && otherStages.length > 0 && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-1 top-full z-30 mt-1 min-w-[140px] rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+          className="px-card-sm absolute right-0 top-full z-40 mt-1 min-w-[126px] bg-[#fffdf5] p-1"
         >
-          <div className="px-2 py-1 text-[10px] font-medium text-slate-400">
-            移动到阶段
+          <div className="border-b border-[#231942]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#64748b]">
+            移至阶段
           </div>
           {otherStages.map((target) => (
             <button
@@ -119,10 +120,10 @@ export const NoteBoneItem: React.FC<NoteBoneItemProps> = ({
                 onMove(stageId, target.id, item.id);
                 setShowMoveMenu(false);
               }}
-              className="flex w-full items-center justify-between rounded px-2 py-1 text-left text-xs text-slate-700 hover:bg-teal-50 hover:text-teal-800"
+              className="flex w-full items-center justify-between px-1.5 py-1 text-left text-[11px] font-semibold text-[#231942] hover:bg-[#fde047]"
             >
               <span className="truncate">{target.title}</span>
-              <span className="ml-2 text-[10px] text-slate-400">
+              <span className="ml-1.5 bg-[#231942] px-1 text-[9px] text-[#fffdf5]">
                 {target.items.length}
               </span>
             </button>

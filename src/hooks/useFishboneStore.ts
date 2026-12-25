@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FishboneSessionData } from '../types/fishbone';
+import type {
+  AiStagesExtractionResult,
+  FishboneItem,
+  FishboneSessionData,
+  FishboneStage,
+} from '../types/fishbone';
 import { getSessionKey, isDraftSession, subscribeUrlChange } from '../utils/session';
 import {
   createDefaultSessionData,
@@ -20,6 +25,7 @@ export function useFishboneStore() {
   dataRef.current = data;
 
   const prevSessionKeyRef = useRef<string>(sessionKey);
+  const draftDirtyRef = useRef<boolean>(false);
 
   useEffect(() => {
     return subscribeUrlChange((nextUrl) => {
@@ -32,14 +38,24 @@ export function useFishboneStore() {
     let cancelled = false;
     const previousKey = prevSessionKeyRef.current;
     const previousData = dataRef.current;
+    const wasDraftDirty = draftDirtyRef.current;
     prevSessionKeyRef.current = sessionKey;
 
     async function syncSession() {
       setIsLoaded(false);
 
-      // If user took notes on a fresh "draft" chat and then sent the first message
-      // (causing the SPA to assign a real session ID), carry those draft notes over
-      // when the new session has no saved data yet.
+      // Opening a brand-new conversation (no chatId yet) always renders a fresh transient blank fishbone.
+      if (isDraftSession(sessionKey)) {
+        draftDirtyRef.current = false;
+        if (!cancelled) {
+          setData(createDefaultSessionData(sessionKey));
+          setIsLoaded(true);
+        }
+        return;
+      }
+
+      // If user interacted with a transient draft fishbone (added notes, renamed/added stages, or ran AI extract)
+      // and then sent the first message (URL transitioned from draft -> real chatId), migrate it seamlessly.
       const prevPlatform = previousKey.split(':')[0];
       const nextPlatform = sessionKey.split(':')[0];
       const previousHasNotes = previousData.stages.some((s) => s.items.length > 0);
@@ -47,8 +63,7 @@ export function useFishboneStore() {
         previousKey !== sessionKey &&
         prevPlatform === nextPlatform &&
         isDraftSession(previousKey) &&
-        !isDraftSession(sessionKey) &&
-        previousHasNotes;
+        (wasDraftDirty || previousHasNotes);
 
       if (shouldMigrateDraft) {
         const exists = await hasStoredSession(sessionKey);
@@ -58,14 +73,15 @@ export function useFishboneStore() {
             sessionKey,
             updatedAt: Date.now(),
           };
+          draftDirtyRef.current = false;
           await saveSessionData(migrated);
-          await saveSessionData(createDefaultSessionData(previousKey));
           setData(migrated);
           setIsLoaded(true);
           return;
         }
       }
 
+      draftDirtyRef.current = false;
       const loaded = await loadSessionData(sessionKey);
       if (!cancelled) {
         setData(loaded);
@@ -87,7 +103,12 @@ export function useFishboneStore() {
           ...updater(prev),
           updatedAt: Date.now(),
         };
-        void saveSessionData(next);
+        if (isDraftSession(next.sessionKey)) {
+          // Keep draft purely transient in memory until a real chatId is assigned by the SPA
+          draftDirtyRef.current = true;
+        } else {
+          void saveSessionData(next);
+        }
         return next;
       });
     },
@@ -175,7 +196,7 @@ export function useFishboneStore() {
         current.stages.find((s) => s.id === current.activeStageId) ?? current.stages[0];
       if (!targetStage) return null;
 
-      const newItem = {
+      const newItem: FishboneItem = {
         id: createId('note'),
         text: cleaned,
         createdAt: Date.now(),
@@ -250,6 +271,86 @@ export function useFishboneStore() {
     }));
   }, [commit]);
 
+  /**
+   * Safely merges AI-extracted stages while guaranteeing ZERO loss of user-captured items.
+   */
+  const applyAiStages = useCallback(
+    (result: AiStagesExtractionResult) => {
+      const cleanedStages = (result.stages ?? [])
+        .map((s) => ({
+          title: typeof s.title === 'string' ? s.title.trim() : '',
+          itemIds: Array.isArray(s.itemIds) ? s.itemIds.filter((id) => typeof id === 'string') : [],
+        }))
+        .filter((s) => s.title.length > 0);
+
+      if (cleanedStages.length === 0) return;
+
+      commit((prev) => {
+        // Index all existing user items and remember their previous stage titles for smart fallback
+        const itemMap = new Map<string, { item: FishboneItem; prevStageTitle: string }>();
+        const existingTitleToId = new Map<string, string>();
+
+        for (const stage of prev.stages) {
+          existingTitleToId.set(stage.title.trim().toLowerCase(), stage.id);
+          for (const item of stage.items) {
+            itemMap.set(item.id, { item, prevStageTitle: stage.title });
+          }
+        }
+
+        const assignedIds = new Set<string>();
+        const nextStages: FishboneStage[] = cleanedStages.map((extracted) => {
+          const normalizedTitle = extracted.title.toLowerCase();
+          const reusedId = existingTitleToId.get(normalizedTitle) ?? createId('stage');
+          const stageItems: FishboneItem[] = [];
+
+          for (const rawId of extracted.itemIds) {
+            if (assignedIds.has(rawId)) continue;
+            const found = itemMap.get(rawId);
+            if (found) {
+              stageItems.push(found.item);
+              assignedIds.add(rawId);
+            }
+          }
+
+          return {
+            id: reusedId,
+            title: extracted.title,
+            items: stageItems,
+          };
+        });
+
+        // Guarantee zero data loss: re-attach any existing user items that AI omitted
+        for (const [itemId, { item, prevStageTitle }] of itemMap.entries()) {
+          if (assignedIds.has(itemId)) continue;
+          const matchingStage = nextStages.find(
+            (s) => s.title.toLowerCase() === prevStageTitle.toLowerCase(),
+          );
+          if (matchingStage) {
+            matchingStage.items.push(item);
+          } else {
+            nextStages[0].items.push(item);
+          }
+          assignedIds.add(itemId);
+        }
+
+        const nextActiveStageId = nextStages.some((s) => s.id === prev.activeStageId)
+          ? prev.activeStageId
+          : nextStages[0].id;
+
+        return {
+          ...prev,
+          projectTitle:
+            typeof result.projectTitle === 'string' && result.projectTitle.trim()
+              ? result.projectTitle.trim()
+              : prev.projectTitle,
+          stages: nextStages,
+          activeStageId: nextActiveStageId,
+        };
+      });
+    },
+    [commit],
+  );
+
   return {
     sessionKey,
     data,
@@ -263,5 +364,6 @@ export function useFishboneStore() {
     deleteItem,
     moveItem,
     clearAllItems,
+    applyAiStages,
   };
 }

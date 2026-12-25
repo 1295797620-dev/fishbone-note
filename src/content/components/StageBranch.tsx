@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pencil, Trash2, Check, X } from 'lucide-react';
+import { Pencil, Trash2, Check, X, ChevronDown, ChevronUp } from 'lucide-react';
 import type { FishboneStage } from '../../types/fishbone';
 import { NoteBoneItem } from './NoteBoneItem';
 
@@ -44,6 +44,7 @@ export const StageBranch: React.FC<StageBranchProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(stage.title);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [itemsCollapsed, setItemsCollapsed] = useState(false);
 
   const handleSaveRename = () => {
     const trimmed = draftTitle.trim();
@@ -86,112 +87,134 @@ export const StageBranch: React.FC<StageBranchProps> = ({
     const effective = payload ?? draggingItem;
     if (effective && effective.fromStageId !== stage.id) {
       onMoveItem(effective.fromStageId, stage.id, effective.itemId);
+      setItemsCollapsed(false);
     }
     onDragEndItem();
   };
 
-  return (
+  const hasItems = stage.items.length > 0;
+
+  const itemsBlock = hasItems && !itemsCollapsed && (
     <div
-      onClick={() => onSelect(stage.id)}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={`flex w-[224px] shrink-0 flex-col rounded-xl border transition-all duration-150 ${
-        isDragOver
-          ? 'border-dashed border-teal-500 bg-teal-50/90 ring-2 ring-teal-300/60'
-          : isActive
-            ? 'border-teal-500 bg-teal-50/55 shadow-md ring-2 ring-teal-500/20'
-            : 'border-slate-200/90 bg-slate-50/85 hover:border-slate-300 hover:bg-white'
+      className={`fb-scroll flex max-h-[82px] w-[156px] flex-col gap-1 overflow-y-auto px-0.5 py-0.5 ${
+        position === 'top' ? 'mb-1' : 'mt-1'
       }`}
     >
-      {/* Stage Header */}
-      <div
-        className={`flex items-center justify-between gap-1.5 border-b px-2.5 py-2 ${
-          isActive
-            ? 'border-teal-200/80 bg-gradient-to-r from-teal-500/10 to-cyan-500/10'
-            : 'border-slate-200/70'
-        } ${position === 'top' ? 'rounded-t-xl' : 'rounded-t-xl'}`}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-              isActive
-                ? 'bg-teal-600 text-white'
-                : 'bg-slate-200 text-slate-600'
-            }`}
-          >
-            {index + 1}
-          </span>
+      {stage.items.map((item) => (
+        <NoteBoneItem
+          key={item.id}
+          item={item}
+          stageId={stage.id}
+          allStages={allStages}
+          onDelete={onDeleteItem}
+          onMove={onMoveItem}
+          onDragStartItem={onDragStartItem}
+          onDragEndItem={onDragEndItem}
+        />
+      ))}
+    </div>
+  );
 
-          {isEditing ? (
-            <div
-              className="flex min-w-0 flex-1 items-center gap-1"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <input
-                type="text"
-                value={draftTitle}
-                autoFocus
-                onChange={(e) => setDraftTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveRename();
-                  if (e.key === 'Escape') {
-                    setDraftTitle(stage.title);
-                    setIsEditing(false);
-                  }
-                }}
-                onBlur={handleSaveRename}
-                className="w-full min-w-0 rounded border border-teal-400 bg-white px-1.5 py-0.5 text-xs font-semibold text-slate-800 outline-none"
-              />
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={handleSaveRename}
-                className="rounded p-0.5 text-teal-600 hover:bg-teal-100"
-              >
-                <Check className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
+  const headerPill = (
+    <div
+      data-no-drag="true"
+      className={`group/stage px-card-sm flex w-[156px] cursor-pointer items-center justify-between gap-1 px-1.5 py-1 transition-colors ${
+        isDragOver
+          ? 'border-dashed bg-[#a5f3fc] text-[#231942]'
+          : isActive
+            ? 'bg-[#fde047] text-[#231942]'
+            : 'bg-[#fffdf5] text-[#231942] hover:bg-[#e0f2fe]'
+      }`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-1">
+        <span
+          className={`flex h-4 w-4 shrink-0 items-center justify-center border border-[#231942] text-[10px] font-bold leading-none ${
+            isActive
+              ? 'bg-[#fb7185] text-white'
+              : 'bg-[#38bdf8] text-[#231942]'
+          }`}
+        >
+          {index + 1}
+        </span>
+
+        {isEditing ? (
+          <div
+            className="flex min-w-0 flex-1 items-center gap-0.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              type="text"
+              value={draftTitle}
+              autoFocus
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSaveRename();
+                if (e.key === 'Escape') {
                   setDraftTitle(stage.title);
                   setIsEditing(false);
-                }}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span
-                title={`${stage.title}（双击可重命名）`}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  setDraftTitle(stage.title);
-                  setIsEditing(true);
-                }}
-                className={`truncate text-xs font-semibold ${
-                  isActive ? 'text-teal-900' : 'text-slate-800'
-                }`}
-              >
-                {stage.title}
-              </span>
-              {isActive && (
-                <span className="shrink-0 rounded-full bg-teal-600/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700">
-                  激活
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+                }
+              }}
+              onBlur={handleSaveRename}
+              className="w-full min-w-0 border border-[#231942] bg-white px-1 py-0 text-[11px] font-bold text-[#231942] outline-none"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleSaveRename}
+              className="text-[#15803d] hover:text-[#166534]"
+            >
+              <Check className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setDraftTitle(stage.title);
+                setIsEditing(false);
+              }}
+              className="text-[#64748b] hover:text-[#231942]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <span
+            title={`${stage.title}${isActive ? '（当前激活 · Ctrl+划词写入此阶段）' : '（点击设为激活，双击重命名）'}`}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setDraftTitle(stage.title);
+              setIsEditing(true);
+            }}
+            className="truncate text-[11px] font-bold tracking-tight"
+          >
+            {stage.title}
+          </span>
+        )}
+      </div>
 
-        {!isEditing && (
-          <div className="flex shrink-0 items-center gap-0.5">
-            <span className="mr-0.5 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-              {stage.items.length}
-            </span>
+      {!isEditing && (
+        <div className="flex shrink-0 items-center gap-0.5">
+          {hasItems && (
+            <button
+              type="button"
+              title={itemsCollapsed ? '展开鱼刺列表' : '收起鱼刺列表'}
+              onClick={(e) => {
+                e.stopPropagation();
+                setItemsCollapsed((prev) => !prev);
+              }}
+              className="flex items-center gap-0.5 bg-[#231942] px-1 py-0.5 text-[9px] font-bold leading-none text-[#fffdf5] hover:bg-[#fb7185]"
+            >
+              <span>{stage.items.length}</span>
+              {itemsCollapsed ? (
+                <ChevronDown className="h-2.5 w-2.5" />
+              ) : (
+                <ChevronUp className="h-2.5 w-2.5" />
+              )}
+            </button>
+          )}
+
+          {/* Edit/Delete revealed on hover to keep compact */}
+          <div className="hidden items-center gap-0.5 group-hover/stage:flex">
             <button
               type="button"
               title="重命名阶段"
@@ -200,54 +223,48 @@ export const StageBranch: React.FC<StageBranchProps> = ({
                 setDraftTitle(stage.title);
                 setIsEditing(true);
               }}
-              className="rounded p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              className="p-0.5 text-[#231942]/70 hover:text-[#231942]"
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-2.5 w-2.5" />
             </button>
-            <button
-              type="button"
-              title={canDelete ? '删除此阶段' : '至少保留一个阶段'}
-              disabled={!canDelete}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteStage(stage.id);
-              }}
-              className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Bone Items List */}
-      <div className="fb-scroll flex max-h-[144px] min-h-[76px] flex-col gap-1.5 overflow-y-auto p-2">
-        {stage.items.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200/90 px-2 py-3 text-center text-[11px] text-slate-400">
-            {isActive ? (
-              <>
-                <span className="font-medium text-teal-600/90">当前接收阶段</span>
-                <span className="mt-0.5">按住 Shift 划词自动记录</span>
-              </>
-            ) : (
-              <span>点击设为激活，或拖入鱼刺</span>
+            {canDelete && (
+              <button
+                type="button"
+                title="删除此阶段"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteStage(stage.id);
+                }}
+                className="p-0.5 text-[#e11d48]/80 hover:text-[#be123c]"
+              >
+                <Trash2 className="h-2.5 w-2.5" />
+              </button>
             )}
           </div>
-        ) : (
-          stage.items.map((item) => (
-            <NoteBoneItem
-              key={item.id}
-              item={item}
-              stageId={stage.id}
-              allStages={allStages}
-              onDelete={onDeleteItem}
-              onMove={onMoveItem}
-              onDragStartItem={onDragStartItem}
-              onDragEndItem={onDragEndItem}
-            />
-          ))
-        )}
-      </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      onClick={() => onSelect(stage.id)}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="pointer-events-auto flex shrink-0 flex-col items-center"
+    >
+      {position === 'top' ? (
+        <>
+          {itemsBlock}
+          {headerPill}
+        </>
+      ) : (
+        <>
+          {headerPill}
+          {itemsBlock}
+        </>
+      )}
     </div>
   );
 };
