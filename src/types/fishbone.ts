@@ -2,6 +2,10 @@ export interface FishboneItem {
   id: string;
   text: string;
   createdAt: number;
+  /** Nearest heading or paragraph context captured from the chat DOM for accurate stage matching */
+  sourceHeading?: string;
+  /** True when user explicitly moved or picked the stage for this item */
+  userAssigned?: boolean;
 }
 
 export interface FishboneStage {
@@ -24,6 +28,7 @@ export interface Position {
 }
 
 export interface UiPreferences {
+  visible: boolean;
   collapsed: boolean;
   panelPos: Position;
   ballPos: Position;
@@ -37,6 +42,13 @@ export interface ToastMessage {
   type: 'success' | 'info' | 'warning';
   x?: number;
   y?: number;
+  /** Optional interactive stage-reassignment metadata shown right after Ctrl-selection */
+  captureMeta?: {
+    itemId: string;
+    stageId: string;
+    stageTitle: string;
+    matchReason: 'context' | 'keyword' | 'active';
+  };
 }
 
 export interface ChatMessage {
@@ -44,7 +56,7 @@ export interface ChatMessage {
   text: string;
 }
 
-export type AiProviderFormat = 'openai' | 'gemini';
+export type AiProviderFormat = 'deepseek' | 'gemini' | 'openai' | 'custom';
 
 export interface AiConfig {
   provider: AiProviderFormat;

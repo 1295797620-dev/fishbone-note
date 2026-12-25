@@ -99,18 +99,5 @@
 }
 
 .fb-toast-animate {
-  animation: fbPixelPop 180ms steps(4) forwards;
-}
-
-@keyframes fbFloatPixel {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-2px);
-  }
-}
-
-.fb-pixel-bob {
-  animation: fbFloatPixel 2.2s steps(2) infinite;
+  animation: fbPixelPop 160ms steps(4) forwards;
 }

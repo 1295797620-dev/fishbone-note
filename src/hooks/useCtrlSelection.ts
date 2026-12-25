@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { extractSelectionContext } from '../utils/stageMatcher';
 
-interface CapturePoint {
-  x: number;
-  y: number;
+export interface SelectionCapturePayload {
+  text: string;
+  point: { x: number; y: number };
+  heading: string;
+  paragraph: string;
 }
 
 interface UseCtrlSelectionOptions {
   hostElementId: string;
-  onCapture: (selectedText: string, point: CapturePoint) => void;
+  /** When false (fishbone closed via X or Ctrl+M), all capture/mouse listeners are detached for zero overhead */
+  enabled: boolean;
+  onCapture: (payload: SelectionCapturePayload) => void;
 }
 
 function isEventInsideHost(event: Event, hostElementId: string): boolean {
@@ -32,6 +37,7 @@ function isEditingInsideHost(hostElementId: string): boolean {
 
 export function useCtrlSelection({
   hostElementId,
+  enabled,
   onCapture,
 }: UseCtrlSelectionOptions): { isTranslucent: boolean } {
   const onCaptureRef = useRef(onCapture);
@@ -43,9 +49,45 @@ export function useCtrlSelection({
   const mouseDownStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      mouseDownStartRef.current = null;
+      setIsCtrlHeld(false);
+      setIsHostDragging(false);
+      return;
+    }
+
+    let moveListenerAttached = false;
+
+    const detachMoveListener = () => {
+      if (moveListenerAttached) {
+        document.removeEventListener('mousemove', handleMouseMove, true);
+        moveListenerAttached = false;
+      }
+    };
+
+    const handleMouseMove = (event: MouseEvent) => {
+      const start = mouseDownStartRef.current;
+      if (!start) {
+        detachMoveListener();
+        return;
+      }
+
+      if ((event.buttons & 1) === 0) {
+        mouseDownStartRef.current = null;
+        setIsHostDragging(false);
+        detachMoveListener();
+        return;
+      }
+
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+        setIsHostDragging(true);
+        // Once we know the user is dragging on host, no need to keep firing mousemove until mouseup
+        detachMoveListener();
+      }
+    };
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Control' || event.ctrlKey) {
-        // Do not fade out the fishbone when user uses Ctrl+A/C/V inside our own text inputs
         if (isEditingInsideHost(hostElementId)) {
           return;
         }
@@ -64,6 +106,7 @@ export function useCtrlSelection({
 
       if (isEventInsideHost(event, hostElementId)) {
         mouseDownStartRef.current = null;
+        detachMoveListener();
         return;
       }
 
@@ -71,28 +114,17 @@ export function useCtrlSelection({
       if (event.ctrlKey) {
         setIsCtrlHeld(true);
         setIsHostDragging(true);
-      }
-    };
-
-    const handleMouseMove = (event: MouseEvent) => {
-      const start = mouseDownStartRef.current;
-      if (!start) return;
-
-      // Left button released outside window
-      if ((event.buttons & 1) === 0) {
-        mouseDownStartRef.current = null;
-        setIsHostDragging(false);
-        return;
-      }
-
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 3) {
-        setIsHostDragging(true);
+      } else if (!moveListenerAttached) {
+        // Attach mousemove ONLY while left button is down to avoid idle page overhead
+        document.addEventListener('mousemove', handleMouseMove, true);
+        moveListenerAttached = true;
       }
     };
 
     const handleMouseUp = (event: MouseEvent) => {
       const startedOutsideHost = mouseDownStartRef.current !== null;
       mouseDownStartRef.current = null;
+      detachMoveListener();
       setIsHostDragging(false);
 
       if (!event.ctrlKey) {
@@ -103,12 +135,10 @@ export function useCtrlSelection({
         return;
       }
 
-      // Ignore text selections happening inside our own Shadow DOM UI
       if (!startedOutsideHost && isEventInsideHost(event, hostElementId)) {
         return;
       }
 
-      // Read selection on the next microtask so browser finishes finalizing range
       window.setTimeout(() => {
         const selection = window.getSelection();
         if (!selection || selection.isCollapsed) return;
@@ -121,15 +151,23 @@ export function useCtrlSelection({
 
         if (!cleanedText) return;
 
-        onCaptureRef.current(cleanedText, {
-          x: event.clientX,
-          y: event.clientY,
+        const { heading, paragraph } = extractSelectionContext(selection);
+
+        onCaptureRef.current({
+          text: cleanedText,
+          point: {
+            x: event.clientX,
+            y: event.clientY,
+          },
+          heading,
+          paragraph,
         });
       }, 0);
     };
 
     const resetTransientStates = () => {
       mouseDownStartRef.current = null;
+      detachMoveListener();
       setIsCtrlHeld(false);
       setIsHostDragging(false);
     };
@@ -145,21 +183,20 @@ export function useCtrlSelection({
     window.addEventListener('blur', resetTransientStates);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('mousedown', handleMouseDown, true);
-    document.addEventListener('mousemove', handleMouseMove, true);
     document.addEventListener('mouseup', handleMouseUp, true);
 
     return () => {
+      detachMoveListener();
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', resetTransientStates);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       document.removeEventListener('mousedown', handleMouseDown, true);
-      document.removeEventListener('mousemove', handleMouseMove, true);
       document.removeEventListener('mouseup', handleMouseUp, true);
     };
-  }, [hostElementId]);
+  }, [enabled, hostElementId]);
 
   return {
-    isTranslucent: isCtrlHeld || isHostDragging,
+    isTranslucent: enabled && (isCtrlHeld || isHostDragging),
   };
 }

@@ -49,23 +49,27 @@ export const Popup: React.FC = () => {
           <li className="flex items-start gap-1.5">
             <PixelStarIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
+              按{' '}
+              <strong className="border border-[#231942] bg-[#bae6fd] px-1 text-[#231942]">
+                Ctrl + M
+              </strong>{' '}
+              一键召唤或关闭鱼骨图，关闭后完全释放页面性能零卡顿。
+            </span>
+          </li>
+          <li className="flex items-start gap-1.5">
+            <PixelStarIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
               按住{' '}
               <strong className="border border-[#231942] bg-[#fde047] px-1 text-[#231942]">
                 Ctrl
               </strong>{' '}
-              鼠标划词，鱼骨图自动半透明穿透，松手即记录到当前激活阶段。
+              鼠标划词，智能匹配所属阶段，且弹窗支持一键纠偏改阶段。
             </span>
           </li>
           <li className="flex items-start gap-1.5">
             <PixelStarIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              点鱼头旁 <strong>设置齿轮</strong> 配置 OpenAI 兼容 / Gemini API（后台安全转发）。
-            </span>
-          </li>
-          <li className="flex items-start gap-1.5">
-            <PixelStarIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              点 <strong>魔法棒</strong> 自动识别聊天阶段；点 <strong>文档图标/鱼头</strong> 直接生成并下载 <code>.docx</code> 总结报告。
+              点鱼头旁 <strong>设置齿轮</strong> 配置 DeepSeek / Gemini / OpenAI，一键 AI 识别阶段或导出 <code>.docx</code> 报告。
             </span>
           </li>
         </ul>
@@ -78,12 +82,12 @@ export const Popup: React.FC = () => {
           {resetDone ? (
             <>
               <CheckCircle2 className="h-3.5 w-3.5 text-[#15803d]" />
-              <span>已重置像素鱼骨图位置并展开</span>
+              <span>已召唤并重置像素鱼骨图位置</span>
             </>
           ) : (
             <>
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>重置鱼骨图位置 / 展开视图</span>
+              <span>召唤鱼骨图 / 重置默认位置</span>
             </>
           )}
         </button>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { FileText, Loader2, Settings, Trash2, Wand2 } from 'lucide-react';
+import { FileText, Loader2, Settings, Trash2, Wand2, X } from 'lucide-react';
 import type { AiConfig, FishboneStage } from '../../types/fishbone';
 import { StageBranch } from './StageBranch';
 import { SettingsPopover } from './SettingsPopover';
@@ -29,6 +29,7 @@ interface FishboneCanvasProps {
   onDragHandlePointerDown: (event: ReactPointerEvent) => void;
   consumeDragFlag: () => boolean;
   onCollapse: () => void;
+  onClose: () => void;
   onToggleSettings: () => void;
   onSaveAiConfig: (next: AiConfig) => void;
   onCloseSettings: () => void;
@@ -55,6 +56,7 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
   onDragHandlePointerDown,
   consumeDragFlag,
   onCollapse,
+  onClose,
   onToggleSettings,
   onSaveAiConfig,
   onCloseSettings,
@@ -191,7 +193,7 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
-          <PixelFishTail className="h-9 w-7 drop-shadow-[2px_2px_0_rgba(35,25,66,0.5)]" />
+          <PixelFishTail className="h-9 w-7" />
         </div>
       </div>
 
@@ -331,7 +333,7 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
               : 'cursor-grab hover:scale-105'
           }`}
         >
-          <PixelFishHead className="h-[48px] w-[58px] drop-shadow-[2px_2px_0_rgba(35,25,66,0.55)]" />
+          <PixelFishHead className="h-[48px] w-[58px]" />
 
           {/* Total notes pixel badge on head */}
           {totalNotes > 0 && (
@@ -341,9 +343,9 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
           )}
         </div>
 
-        {/* Ultra-compact 2x2 pixel micro-buttons right beside the Fish Head */}
-        <div className="ml-1.5 grid grid-cols-2 gap-1" data-no-drag="true">
-          {/* 1. AI Auto-Identify Stages */}
+        {/* Ultra-compact 3x2 pixel micro-buttons right beside the Fish Head */}
+        <div className="ml-1.5 grid grid-cols-3 gap-1" data-no-drag="true">
+          {/* Row 1: AI Identify Stages | Collapse | Close */}
           <button
             type="button"
             disabled={isExtractingStages}
@@ -368,18 +370,27 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
             )}
           </button>
 
-          {/* 2. Collapse Fishbone */}
           <button
             type="button"
-            title="折叠鱼骨图"
+            title="折叠为小图标"
             aria-label="折叠鱼骨图"
             onClick={onCollapse}
-            className="px-btn flex h-6 w-6 items-center justify-center bg-[#fffdf5] text-[#231942] hover:bg-[#fb7185] hover:text-white"
+            className="px-btn flex h-6 w-6 items-center justify-center bg-[#fffdf5] text-[#231942] hover:bg-[#e0f2fe]"
           >
             <PixelCollapseIcon className="h-3.5 w-3.5" />
           </button>
 
-          {/* 3. Export Word (.docx) Report */}
+          <button
+            type="button"
+            title="关闭鱼骨图释放性能（按 Ctrl+M 随时召唤）"
+            aria-label="关闭鱼骨图"
+            onClick={onClose}
+            className="px-btn flex h-6 w-6 items-center justify-center bg-[#ffe4e6] text-[#be123c] hover:bg-[#fb7185] hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Row 2: Export Word (2-col) | Settings */}
           <button
             type="button"
             disabled={isExportingWord}
@@ -390,16 +401,16 @@ export const FishboneCanvas: React.FC<FishboneCanvasProps> = ({
             }
             aria-label="导出 Word 报告"
             onClick={onExportWord}
-            className="px-btn flex h-6 w-6 items-center justify-center bg-[#fde047] text-[#231942] hover:bg-[#fef08a] disabled:cursor-wait disabled:opacity-70"
+            className="px-btn col-span-2 flex h-6 items-center justify-center gap-1 bg-[#fde047] px-1 text-[10px] font-bold text-[#231942] hover:bg-[#fef08a] disabled:cursor-wait disabled:opacity-70"
           >
             {isExportingWord ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#231942]" />
+              <Loader2 className="h-3 w-3 animate-spin text-[#231942]" />
             ) : (
-              <FileText className="h-3.5 w-3.5" />
+              <FileText className="h-3 w-3 shrink-0" />
             )}
+            <span>Word</span>
           </button>
 
-          {/* 4. AI API Settings */}
           <button
             type="button"
             title={hasApiKey ? 'AI 模型与 API 设置' : 'AI 模型设置（尚未配置 API Key）'}

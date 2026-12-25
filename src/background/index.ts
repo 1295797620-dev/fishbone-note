@@ -9,30 +9,121 @@ import type {
 } from '../types/fishbone';
 
 const AI_CONFIG_KEY = 'fishbone_ai_config';
+const SESSION_PREFIX = 'fishbone_session::';
+const LAST_PRUNE_KEY = 'fishbone_last_prune_at';
+const SESSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 65000;
+
+async function pruneExpiredSessionsInBackground(force: boolean = false): Promise<void> {
+  try {
+    const now = Date.now();
+    const allItems = await new Promise<Record<string, unknown>>((resolve) => {
+      chrome.storage.local.get(null, (items) => {
+        if (chrome.runtime?.lastError || !items) {
+          resolve({});
+          return;
+        }
+        resolve(items as Record<string, unknown>);
+      });
+    });
+
+    if (!force) {
+      const lastPruned = allItems[LAST_PRUNE_KEY];
+      if (typeof lastPruned === 'number' && now - lastPruned < PRUNE_INTERVAL_MS) {
+        return;
+      }
+    }
+
+    const expiredKeys: string[] = [];
+    for (const [key, value] of Object.entries(allItems)) {
+      if (!key.startsWith(SESSION_PREFIX)) continue;
+      if (!value || typeof value !== 'object') continue;
+      const updatedAt = (value as { updatedAt?: unknown }).updatedAt;
+      if (typeof updatedAt === 'number' && updatedAt > 0 && now - updatedAt > SESSION_RETENTION_MS) {
+        expiredKeys.push(key);
+      }
+    }
+
+    if (expiredKeys.length > 0) {
+      await new Promise<void>((resolve) => {
+        chrome.storage.local.remove(expiredKeys, () => resolve());
+      });
+    }
+
+    await new Promise<void>((resolve) => {
+      chrome.storage.local.set({ [LAST_PRUNE_KEY]: now }, () => resolve());
+    });
+  } catch {
+    // Ignore storage cleanup errors in background worker
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  void pruneExpiredSessionsInBackground(true);
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void pruneExpiredSessionsInBackground(false);
+});
+
+// Lightweight throttled check whenever the service worker wakes up
+void pruneExpiredSessionsInBackground(false);
+
+function normalizeProvider(raw: unknown): AiConfig['provider'] {
+  if (raw === 'deepseek' || raw === 'gemini' || raw === 'openai' || raw === 'custom') {
+    return raw;
+  }
+  return 'deepseek';
+}
+
+function getProviderDefaults(provider: AiConfig['provider']): {
+  baseUrl: string;
+  modelName: string;
+} {
+  switch (provider) {
+    case 'deepseek':
+      return {
+        baseUrl: 'https://api.deepseek.com/v1',
+        modelName: 'deepseek-chat',
+      };
+    case 'gemini':
+      return {
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        modelName: 'gemini-2.0-flash',
+      };
+    case 'openai':
+      return {
+        baseUrl: 'https://api.openai.com/v1',
+        modelName: 'gpt-4o-mini',
+      };
+    case 'custom':
+    default:
+      return {
+        baseUrl: '',
+        modelName: '',
+      };
+  }
+}
 
 async function readAiConfigFromStorage(): Promise<AiConfig> {
   return new Promise((resolve) => {
     chrome.storage.local.get([AI_CONFIG_KEY], (result) => {
       const stored = (result[AI_CONFIG_KEY] as Partial<AiConfig> | undefined) ?? {};
-      const provider = stored.provider === 'gemini' ? 'gemini' : 'openai';
-      const defaultBase =
-        provider === 'gemini'
-          ? 'https://generativelanguage.googleapis.com/v1beta'
-          : 'https://api.openai.com/v1';
-      const defaultModel = provider === 'gemini' ? 'gemini-2.0-flash' : 'gpt-4o-mini';
+      const provider = normalizeProvider(stored.provider);
+      const defaults = getProviderDefaults(provider);
 
       resolve({
         provider,
         apiBaseUrl:
           typeof stored.apiBaseUrl === 'string' && stored.apiBaseUrl.trim()
             ? stored.apiBaseUrl.trim()
-            : defaultBase,
+            : defaults.baseUrl,
         apiKey: typeof stored.apiKey === 'string' ? stored.apiKey.trim() : '',
         modelName:
           typeof stored.modelName === 'string' && stored.modelName.trim()
             ? stored.modelName.trim()
-            : defaultModel,
+            : defaults.modelName,
         autoExtractStages: Boolean(stored.autoExtractStages),
       });
     });
@@ -57,6 +148,9 @@ function formatExistingFishbone(data: FishboneSessionData): string {
         items: s.items.map((item) => ({
           id: item.id,
           text: item.text,
+          currentStageTitle: s.title,
+          ...(item.sourceHeading ? { sourceHeading: item.sourceHeading } : {}),
+          ...(item.userAssigned ? { userAssigned: true } : {}),
         })),
       })),
     },
@@ -66,34 +160,55 @@ function formatExistingFishbone(data: FishboneSessionData): string {
 }
 
 function extractJsonObject<T>(rawText: string): T {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
+  // Strip UTF-8 BOM and optional <think>...</think> reasoning blocks (e.g. deepseek-reasoner)
+  const cleaned = rawText
+    .replace(/^\uFEFF/, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .trim();
+
+  if (!cleaned) {
     throw new Error('模型返回内容为空，请重试');
   }
 
   // 1. Direct parse
   try {
-    return JSON.parse(trimmed) as T;
+    return JSON.parse(cleaned) as T;
   } catch {
     // continue
   }
 
-  // 2. Markdown ```json ... ``` fence
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenceMatch && fenceMatch[1]) {
-    try {
-      return JSON.parse(fenceMatch[1].trim()) as T;
-    } catch {
-      // continue
+  // 2. Markdown ```json ... ``` or ``` ... ``` fenced code block cleanup
+  const fenceRegex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let match: RegExpExecArray | null = fenceRegex.exec(cleaned);
+  while (match !== null) {
+    const block = match[1]?.trim();
+    if (block) {
+      try {
+        return JSON.parse(block) as T;
+      } catch {
+        // try next block or fallback
+      }
     }
+    match = fenceRegex.exec(cleaned);
   }
 
-  // 3. Outer-most braces fallback
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
+  // 3. Strip dangling leading/trailing markdown fences if model truncated closing ```
+  const unfenced = cleaned
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(unfenced) as T;
+  } catch {
+    // continue
+  }
+
+  // 4. Outer-most braces fallback
+  const firstBrace = unfenced.indexOf('{');
+  const lastBrace = unfenced.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     try {
-      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)) as T;
+      return JSON.parse(unfenced.slice(firstBrace, lastBrace + 1)) as T;
     } catch {
       // fall through
     }
@@ -141,8 +256,13 @@ async function fetchWithTimeout(
 }
 
 function resolveOpenAiEndpoint(baseUrl: string): string {
-  const clean = baseUrl.trim().replace(/\/+$/, '');
-  if (clean.endsWith('/chat/completions')) {
+  // Trim trailing slashes and collapse any accidental duplicate /v1/v1 segments
+  const clean = baseUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/(\/v1){2,}(?=\/|$)/gi, '/v1');
+
+  if (/\/chat\/completions$/i.test(clean)) {
     return clean;
   }
   return `${clean}/chat/completions`;
@@ -229,18 +349,22 @@ async function callModelJson<T>(
     return extractJsonObject<T>(content);
   }
 
-  // OpenAI-compatible protocol (OpenAI / DeepSeek / Qwen / OpenRouter / OneAPI / Ollama etc.)
+  // OpenAI-compatible protocol (DeepSeek / OpenAI / Qwen / OpenRouter / Custom / Ollama etc.)
   const endpoint = resolveOpenAiEndpoint(config.apiBaseUrl);
+  const isReasonerModel = /reasoner|\bo1\b|\bo3\b/i.test(config.modelName);
+
   const makeOpenAiRequest = async (useResponseFormat: boolean) => {
     const body: Record<string, unknown> = {
       model: config.modelName,
-      temperature: 0.25,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
       ],
     };
-    if (useResponseFormat) {
+    if (!isReasonerModel) {
+      body.temperature = 0.25;
+    }
+    if (useResponseFormat && !isReasonerModel) {
       body.response_format = { type: 'json_object' };
     }
 
@@ -254,11 +378,11 @@ async function callModelJson<T>(
     });
   };
 
-  let res = await makeOpenAiRequest(true);
+  let res = await makeOpenAiRequest(!isReasonerModel);
   let bodyText = await res.text();
 
-  // Some third-party OpenAI-compatible endpoints reject `response_format: json_object` with 400
-  if (res.status === 400 && /response_format|json_object/i.test(bodyText)) {
+  // Some OpenAI-compatible endpoints or models reject `response_format: json_object` with 400
+  if (!isReasonerModel && res.status === 400 && /response_format|json_object/i.test(bodyText)) {
     res = await makeOpenAiRequest(false);
     bodyText = await res.text();
   }
@@ -308,7 +432,8 @@ async function handleExtractStages(
     '严格约束：',
     '1. 阶段数量控制在 3 到 6 个，按项目推进或逻辑层次先后排序，名称精炼专业。',
     '2. 必须完整保留已有鱼骨图中的每一条用户划词（按其原始 id 分配到最契合的阶段的 itemIds 数组中），严禁丢弃、篡改或编造 id。',
-    '3. 若对话尚未展开，则结合已有阶段给出合理微调。',
+    '3. 归类每条划词时，务必综合判断其 text 语义、所属上下文标题 sourceHeading 以及在聊天记录中的位置，精准归入真正对应的阶段，切忌全部堆入第一个阶段；若某条划词标注了 userAssigned: true，请优先尊重用户手动归类（放入与 currentStageTitle 语义最一致的阶段）。',
+    '4. 若对话尚未展开，则结合已有阶段给出合理微调。',
   ].join('\n');
 
   const userPrompt = [

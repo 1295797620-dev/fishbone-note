@@ -14,6 +14,7 @@ interface FishbonePanelProps {
   onPositionChange: (pos: Position) => void;
   onDragEnd: (pos: Position) => void;
   onCollapse: () => void;
+  onClose: () => void;
   onToggleSettings: () => void;
   onSaveAiConfig: (next: AiConfig) => void;
   onCloseSettings: () => void;
@@ -43,6 +44,7 @@ export const FishbonePanel: React.FC<FishbonePanelProps> = ({
   onPositionChange,
   onDragEnd,
   onCollapse,
+  onClose,
   onToggleSettings,
   onSaveAiConfig,
   onCloseSettings,
@@ -93,6 +95,7 @@ export const FishbonePanel: React.FC<FishbonePanelProps> = ({
         onDragHandlePointerDown={handlePointerDown}
         consumeDragFlag={consumeDragFlag}
         onCollapse={onCollapse}
+        onClose={onClose}
         onToggleSettings={onToggleSettings}
         onSaveAiConfig={onSaveAiConfig}
         onCloseSettings={onCloseSettings}

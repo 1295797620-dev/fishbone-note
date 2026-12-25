@@ -78,7 +78,8 @@ export function getSessionDisplayLabel(sessionKey: string): string {
 
 /**
  * Reliable SPA URL observer inside MV3 Isolated World:
- * Combines popstate/hashchange, click-triggered microtask checks, and a lightweight 350ms poll.
+ * Combines popstate/hashchange, click-triggered checks, and a low-frequency 1000ms fallback poll
+ * so idle pages stay light and lag-free.
  */
 export function subscribeUrlChange(onChange: (nextUrl: string) => void): () => void {
   let lastUrl = window.location.href;
@@ -92,14 +93,14 @@ export function subscribeUrlChange(onChange: (nextUrl: string) => void): () => v
   };
 
   const handleNavClick = () => {
-    window.setTimeout(checkUrl, 50);
-    window.setTimeout(checkUrl, 250);
+    window.setTimeout(checkUrl, 80);
+    window.setTimeout(checkUrl, 320);
   };
 
   window.addEventListener('popstate', checkUrl);
   window.addEventListener('hashchange', checkUrl);
   document.addEventListener('click', handleNavClick, true);
-  const timerId = window.setInterval(checkUrl, 350);
+  const timerId = window.setInterval(checkUrl, 1000);
 
   return () => {
     window.removeEventListener('popstate', checkUrl);

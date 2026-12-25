@@ -23,7 +23,11 @@ Thumbs.db
 *.sln
 *.sw?
 
-# Environment variables
+# Environment variables & local secrets
 .env
 .env.*
 !.env.example
+*.key
+*.pem
+*secret*.json
+ai-config.json

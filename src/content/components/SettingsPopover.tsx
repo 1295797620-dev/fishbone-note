@@ -8,21 +8,52 @@ interface SettingsPopoverProps {
   onClose: () => void;
 }
 
-const PROVIDER_DEFAULTS: Record<
-  AiProviderFormat,
-  { baseUrl: string; modelName: string; basePlaceholder: string; modelPlaceholder: string }
-> = {
-  openai: {
-    baseUrl: 'https://api.openai.com/v1',
-    modelName: 'gpt-4o-mini',
-    basePlaceholder: 'https://api.openai.com/v1 或 DeepSeek/中转地址',
-    modelPlaceholder: 'gpt-4o-mini / deepseek-chat',
+interface ProviderPresetMeta {
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  suggestedModels: string[];
+  basePlaceholder: string;
+  modelPlaceholder: string;
+  keyPlaceholder: string;
+}
+
+const PROVIDER_PRESETS: Record<AiProviderFormat, ProviderPresetMeta> = {
+  deepseek: {
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    suggestedModels: ['deepseek-chat', 'deepseek-reasoner'],
+    basePlaceholder: 'https://api.deepseek.com/v1',
+    modelPlaceholder: 'deepseek-chat 或 deepseek-reasoner',
+    keyPlaceholder: 'sk-... (DeepSeek API Key)',
   },
   gemini: {
+    label: 'Google Gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    modelName: 'gemini-2.0-flash',
+    defaultModel: 'gemini-2.0-flash',
+    suggestedModels: ['gemini-2.0-flash', 'gemini-2.5-flash'],
     basePlaceholder: 'https://generativelanguage.googleapis.com/v1beta',
     modelPlaceholder: 'gemini-2.0-flash / gemini-2.5-flash',
+    keyPlaceholder: 'AIza... (Gemini API Key)',
+  },
+  openai: {
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    suggestedModels: ['gpt-4o-mini', 'gpt-4o'],
+    basePlaceholder: 'https://api.openai.com/v1',
+    modelPlaceholder: 'gpt-4o-mini / gpt-4o',
+    keyPlaceholder: 'sk-... (OpenAI API Key)',
+  },
+  custom: {
+    label: '自定义 (Custom)',
+    baseUrl: '',
+    defaultModel: '',
+    suggestedModels: [],
+    basePlaceholder: 'https://your-endpoint.com/v1 (OpenAI 兼容)',
+    modelPlaceholder: '输入自定义模型名称',
+    keyPlaceholder: '输入对应接口的 API Key',
   },
 };
 
@@ -48,40 +79,35 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
 
-  const handleProviderSwitch = (nextProvider: AiProviderFormat) => {
-    if (nextProvider === provider) return;
-    const prevDefaults = PROVIDER_DEFAULTS[provider];
-    const nextDefaults = PROVIDER_DEFAULTS[nextProvider];
-
-    if (!apiBaseUrl.trim() || apiBaseUrl.trim() === prevDefaults.baseUrl) {
-      setApiBaseUrl(nextDefaults.baseUrl);
-    }
-    if (!modelName.trim() || modelName.trim() === prevDefaults.modelName) {
-      setModelName(nextDefaults.modelName);
-    }
+  const handleProviderChange = (nextProvider: AiProviderFormat) => {
     setProvider(nextProvider);
+    if (nextProvider !== 'custom') {
+      const nextPreset = PROVIDER_PRESETS[nextProvider];
+      setApiBaseUrl(nextPreset.baseUrl);
+      setModelName(nextPreset.defaultModel);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const fallback = PROVIDER_DEFAULTS[provider];
+    const preset = PROVIDER_PRESETS[provider];
     onSave({
       provider,
-      apiBaseUrl: apiBaseUrl.trim() || fallback.baseUrl,
+      apiBaseUrl: apiBaseUrl.trim() || preset.baseUrl,
       apiKey: apiKey.trim(),
-      modelName: modelName.trim() || fallback.modelName,
+      modelName: modelName.trim() || preset.defaultModel,
       autoExtractStages,
     });
     onClose();
   };
 
-  const preset = PROVIDER_DEFAULTS[provider];
+  const preset = PROVIDER_PRESETS[provider];
 
   return (
     <div
       data-no-drag="true"
       onClick={(e) => e.stopPropagation()}
-      className="px-card pointer-events-auto absolute right-0 top-full z-50 mt-2 w-[280px] bg-[#fffdf5] p-2.5 text-[11px] text-[#231942]"
+      className="px-card pointer-events-auto absolute right-0 top-full z-50 mt-2 w-[288px] bg-[#fffdf5] p-2.5 text-[11px] text-[#231942]"
     >
       <div className="flex items-center justify-between border-b-2 border-[#231942] pb-1.5">
         <span className="font-bold tracking-tight text-[#231942]">
@@ -98,35 +124,23 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
       </div>
 
       <form onSubmit={handleSubmit} className="mt-2 space-y-2">
-        {/* Protocol Selector */}
+        {/* Provider Preset Dropdown */}
         <div>
-          <label className="mb-1 block text-[10px] font-bold text-[#475569]">
-            接口格式
+          <label className="mb-0.5 block text-[10px] font-bold text-[#475569]">
+            服务商预设 (Provider)
           </label>
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleProviderSwitch('openai')}
-              className={`border-2 border-[#231942] py-1 text-[10px] font-bold transition-colors ${
-                provider === 'openai'
-                  ? 'bg-[#38bdf8] text-[#231942]'
-                  : 'bg-white text-[#475569] hover:bg-[#e0f2fe]'
-              }`}
-            >
-              OpenAI 兼容
-            </button>
-            <button
-              type="button"
-              onClick={() => handleProviderSwitch('gemini')}
-              className={`border-2 border-[#231942] py-1 text-[10px] font-bold transition-colors ${
-                provider === 'gemini'
-                  ? 'bg-[#38bdf8] text-[#231942]'
-                  : 'bg-white text-[#475569] hover:bg-[#e0f2fe]'
-              }`}
-            >
-              Gemini 原生
-            </button>
-          </div>
+          <select
+            value={provider}
+            onChange={(e) =>
+              handleProviderChange(e.target.value as AiProviderFormat)
+            }
+            className="w-full cursor-pointer border-2 border-[#231942] bg-[#e0f2fe] px-1.5 py-1 text-[11px] font-bold text-[#231942] outline-none focus:bg-[#bae6fd]"
+          >
+            <option value="deepseek">DeepSeek</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="custom">自定义 (Custom)</option>
+          </select>
         </div>
 
         {/* API Base URL */}
@@ -153,7 +167,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               type={showKey ? 'text' : 'password'}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-... 或 AIza..."
+              placeholder={preset.keyPlaceholder}
               className="w-full border-2 border-[#231942] bg-white py-1 pl-1.5 pr-7 text-[11px] text-[#231942] outline-none focus:bg-[#f0f9ff]"
             />
             <button
@@ -162,12 +176,16 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               onClick={() => setShowKey((prev) => !prev)}
               className="absolute right-1.5 text-[#64748b] hover:text-[#231942]"
             >
-              {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {showKey ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
         </div>
 
-        {/* Model Name */}
+        {/* Model Name + Quick Preset Pills (e.g. deepseek-chat / deepseek-reasoner) */}
         <div>
           <label className="mb-0.5 block text-[10px] font-bold text-[#475569]">
             Model Name
@@ -179,6 +197,27 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
             placeholder={preset.modelPlaceholder}
             className="w-full border-2 border-[#231942] bg-white px-1.5 py-1 text-[11px] text-[#231942] outline-none focus:bg-[#f0f9ff]"
           />
+          {preset.suggestedModels.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {preset.suggestedModels.map((m) => {
+                const selected = modelName.trim() === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setModelName(m)}
+                    className={`border border-[#231942] px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                      selected
+                        ? 'bg-[#fb7185] text-white'
+                        : 'bg-[#fffdf5] text-[#231942] hover:bg-[#fde047]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Optional Auto Extract Toggle */}
